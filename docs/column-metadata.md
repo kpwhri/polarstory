@@ -1,166 +1,250 @@
-# Column Metadata and Data Dictionaries
+# Working with column metadata
 
-Polarstory recognizes an optional `columns` key in a parquet file's key-value
-metadata. The value is a json object keyed by the exact physical column names.
+Add column labels, definitions, units and code labels to parquet files to make
+reports easier to read. See the [Column metadata convention](column-metadata-convention.md)
+for the recommended fields and how to use them with polars alone.
+
+## Create a documented parquet file
+
+Use `ps.Metadata()` to build metadata for `df.write_parquet()`.
 
 ```python
-import json
-
 import polars as pl
-
-columns = {
-    'age': {
-        'label': 'Age at cohort entry',
-        'unit': 'years',
-        'kind': 'continuous',
-        'definition': 'Age on the index date',
-        'source': 'Enrollment',
-        'group': 'Demographics',
-    },
-    'diabetes': {
-        'label': 'Diabetes diagnosis',
-        'description': 'Diagnosis recorded before cohort entry',
-        'value_labels': {0: 'No', 1: 'Yes'},
-    },
-    'patient_id': {'label': 'Patient identifier', 'sensitive': True},
-    'score': {'value_labels': 'Higher scores indicate greater severity'},
-}
-df = pl.DataFrame({
-    'age': [42, 53],
-    'diabetes': [0, 1],
-    'patient_id': ['a', 'b'], 'score': [3, 7]
-})
-df.write_parquet('cohort.parquet', metadata={'columns': json.dumps(columns)})
-```
-
-The physical parquet metadata map accepts string values; serialize the nested
-object with `json.dumps`.
-
-| Attribute      | Meaning                                                                         |
-|----------------|---------------------------------------------------------------------------------|
-| `label`        | Short human-readable label                                                      |
-| `description`  | Optional longer explanation                                                     |
-| `kind`         | Free-form descriptive classification, e.g. `continuous`, `categorical`, `zebra` |
-| `sensitive`    | Boolean; apply existing profile value suppression                               |
-| `value_labels` | Object mapping codes to strings, or free-text documentation                     |
-| `unit`         | Unit of measurement (string)                                                    |
-| `source`       | Source or provenance (string)                                                   |
-| `group`        | Logical grouping (string)                                                       |
-
-All fields are optional, and the listed types are suggestions, not a validation schema. json-compatible values are
-displayed even if they do not match these suggestions. Additional json fields (such as `definition`,
-`valid_range`, or `derived`) are preserved and displayed verbatim by key.
-
-```python
 import polarstory as ps
 
-# schema and metadata only, with no observation scan
-ps.data_dictionary('cohort.parquet').write_csv('dictionary.csv')
-raw = ps.read_column_metadata('cohort.parquet')
+# example data
+df = pl.DataFrame({'age': [42, 53], 'diabetes': [0, 1]})
 
+# document the columns
+md = (
+    ps.Metadata()
+    .add('age', label='Age at cohort entry', unit='years', kind='continuous')
+    .add('diabetes', label='Diabetes diagnosis', value_labels={0: 'No', 1: 'Yes'})
+)
+
+# write data and metadata together
+df.write_parquet('cohort.parquet', metadata=md.to_dict())
+```
+
+`to_dict()` produces the encoded metadata for polars. `to_columns()` returns
+the nested column dictionary.
+
+## Read metadata and create a data dictionary
+
+```python
+# read raw column metadata
+columns = ps.read_column_metadata('cohort.parquet')
+print(columns['age'])
+
+# display the dictionary without scanning observations
+print(ps.data_dictionary('cohort.parquet'))
+
+# export to csv
+ps.data_dictionary('cohort.parquet').write_csv('dictionary.csv')
+```
+
+The dictionary includes the column name, dtype and populated metadata fields.
+Columns without documentation are included as well.
+
+For the example dataset, the dictionary looks like this:
+
+| column | dtype | label | kind | value_labels | unit |
+| --- | --- | --- | --- | --- | --- |
+| age | Int64 | Age at cohort entry | continuous | | years |
+| diabetes | Int64 | Diabetes diagnosis | | 0 = No; 1 = Yes | |
+
+Select particular dataset columns or metadata fields:
+
+```python
+# select dataset columns
+ps.data_dictionary('cohort.parquet', columns=['age'])
+
+# select and order dictionary fields
+ps.data_dictionary('cohort.parquet', metadata=['label', 'unit'])
+
+# use metadata with an in-memory dataframe
+ps.data_dictionary(df, metadata=md.to_columns())
+```
+
+## Profiles and reports
+
+Profiles include a Data Dictionary section above Variable Inventory when
+column metadata is available. This also works with right-click reports.
+
+```python
+# generate an automatic report
 p = ps.profile('cohort.parquet')
 p.write_html('cohort.html')
-p.data_dictionary
-p.item('@data_dictionary')
 
-# optional key override or disable discovery
-ps.profile('cohort.parquet', metadata='my_columns')
-ps.profile('cohort.parquet', metadata=None)
-ps.data_dictionary('cohort.parquet', metadata=None)
+# access the dictionary from a profile
+print(p.data_dictionary)
+```
 
-# ordered list of dictionary fields from the default columns footer
-ps.profile('cohort.parquet', metadata=['label', 'kind', 'definition'])
-ps.data_dictionary('cohort.parquet', metadata=['unit', 'label'])
+Add a dictionary to a custom report from a file or an existing profile:
 
-# direct mappings also work for in-memory dataframes
-ps.data_dictionary(df, metadata=columns)
-
+```python
 report = ps.Report('Cohort documentation')
 report.add_data_dictionary('cohort.parquet')
-report.add_data_dictionary(p)  # uses existing selection and options
+report.add(p.summary('age'))
+report.add(p.frequency('diabetes'))
 report.write_html('documentation.html')
 ```
 
-CLI commands
-`profile`, `inspect`, and `diagnose` support `--metadata-key KEY` and
-`--metadata-fields FIELD [FIELD ...]`, and `--no-metadata`. A `polarstory.toml` file can configure these actions:
+```python
+# reuse the profile's column selection and settings
+report = ps.Report('Selected variables')
+report.add_data_dictionary(p)
+report.write_html('selected.html')
+```
+
+### Select or disable metadata
+
+| `metadata` | Behavior |
+| --- | --- |
+| omitted | Read `columns` and display all populated fields |
+| `['label', 'unit']` | Display selected metadata fields, in order |
+| `'my_columns'` | Read a different parquet metadata key |
+| `None` | Ignore embedded metadata |
+| nested dictionary | Use supplied column metadata |
+
+```python
+# limit the dictionary fields
+ps.profile('cohort.parquet', metadata=['label', 'kind', 'unit'])
+
+# use a custom key
+ps.profile('cohort.parquet', metadata='my_columns')
+
+# ignore embedded metadata
+ps.profile('cohort.parquet', metadata=None)
+```
+
+Field selection only changes the dictionary display. Use `Variables` to change
+profiling settings or override a stored label.
+
+```python
+variables = ps.Variables().set(
+    'diabetes', label='Baseline diabetes', kind='categorical',
+)
+p = ps.profile('cohort.parquet', variables=variables)
+```
+
+- `kind` in parquet metadata is descriptive; it does not set the analytical type.
+- Sensitive value labels are hidden by default. Use `include_sensitive=True` in
+  `data_dictionary()` or `ProfileOptions` to include them.
+- `metadata=None` also ignores embedded sensitivity settings.
+
+## CLI and right-click reports
+
+Use the metadata options with `profile`, `inspect` or `diagnose`:
+
+```bash
+polarstory profile cohort.parquet --metadata-fields label kind unit --open
+polarstory inspect cohort.parquet --metadata-key my_columns
+polarstory diagnose cohort.parquet --no-metadata
+```
+
+Set defaults for CLI and right-click reports in `polarstory.toml`, in the
+working directory or next to the parquet file:
 
 ```toml
 [profile]
 metadata_key = "columns"
 read_metadata = true
-# Optional: controls the dictionary fields in right-click reports
-metadata_fields = ["label", "kind", "definition", "unit"]
+metadata_fields = ["label", "kind", "description", "unit"]
 ```
 
-### Notes
+Omit `metadata_fields` to display all fields or to use a custom `metadata_key`.
 
-- Reports, including right-click reports, include a data dictionary when metadata is available. Empty metadata fields
-  are omitted.
-- `kind` is descriptive and does not change profiling behavior. A `value_labels` dictionary labels frequency values; a
-  string provides documentation only.
-- A field list selects dictionary fields, not the metadata used by the profiler. Omit `metadata_fields` when using a
-  custom `metadata_key`.
-- Sensitive value labels are hidden unless `include_sensitive=True`. Disabling metadata also disables embedded
-  sensitivity settings. Do not store confidential values in metadata.
-- Conflicting metadata across parquet files produces a warning and uses the first populated value, prioritizing
-  sensitivity settings.
-- Metadata may be lost when rewriting a parquet file; explicitly carry it forward when needed.
+## Edit existing parquet files
 
-## Create or Edit Metadata
-
-Use `ps.Metadata()` to build metadata for a new parquet file:
+Use `ps.Metadata(path)` to edit the metadata of an existing file. Changes are
+saved only when you call `write()`; data pages are not decoded or recompressed.
 
 ```python
-md = (
-    ps.Metadata()
-    .add('age', label='Age', unit='years')
-    .add('diabetes', value_labels={0: 'No', 1: 'Yes'})
-)
-df.write_parquet('cohort.parquet', metadata=md.to_dict())
-```
-
-To add or update metadata in an existing parquet file:
-
-```python
+# update the original file
 (
     ps.Metadata('cohort.parquet')
-    .add('age', label='Age at entry', description='Age on the index date')
-    .add('score', unit='points')
+    .add('age', description='Completed years of age on the index date')
+    .add('diabetes', kind='binary')
     .write()
 )
 ```
 
-| Method                         | Purpose                                  |
-|--------------------------------|------------------------------------------|
-| `.add('age', label='Age')`     | Add or update attributes for a column    |
-| `.update(columns)`             | Add or update multiple columns           |
-| `.remove('age', 'unit')`       | Remove an attribute                      |
-| `.remove('age')`               | Remove all metadata for a column         |
-| `.to_polars()`                 | Return metadata for `df.write_parquet()` |
-| `.to_columns()`                | Return the nested column dictionary      |
-| `.write()`                     | Save changes to the original file        |
-| `.write('documented.parquet')` | Save to a new file                       |
+Adding an attribute replaces its previous value but leaves other attributes
+unchanged. A new `value_labels` mapping replaces the entire previous mapping.
 
-- Existing attributes are preserved unless overwritten or removed. Updating a `value_labels` mapping replaces it
-  entirely.
-- Use `ps.Metadata(path, key='my_columns')` for a custom metadata key.
-- Writing to an existing destination other than the source requires `overwrite=True`.
+```python
+# add documentation to several columns
+columns = {
+    'age': {'group': 'Demographics', 'source': 'Enrollment'},
+    'diabetes': {'group': 'Comorbidities'},
+}
+ps.Metadata('cohort.parquet').update(columns).write()
 
-### In-place editing
+# remove one attribute
+ps.Metadata('cohort.parquet').remove('age', 'source').write()
 
-By default, `write(inplace=False)` copies the file and replaces it atomically,
-requiring temporary disk space approximately equal to the file size.
-`inplace=True` updates only the footer, without copying or decoding data.
+# remove all documentation for a column in a separate copy
+ps.Metadata('cohort.parquet').remove('diabetes').write('documented.parquet')
+```
+
+`remove()` only removes metadata, not data columns. To replace an existing
+output file, pass `overwrite=True`. For a custom metadata key, use
+`ps.Metadata(path, key='my_columns')`.
+
+### Large files and in-place updates
+
+By default, `write()` copies the data in 8 MiB chunks and atomically replaces
+the original file.
+
+Use `inplace=True` to rewrite only the footer of the original file:
 
 ```python
 ps.Metadata('cohort.parquet').add('age', label='Age').write(inplace=True)
 ```
 
-!!! warning "In-place metadata updates"
-    In-place updates are not atomic! An interrupted write, system failure,
-    or concurrent file access may corrupt the parquet file.
+!!! warning "In-place updates are not atomic"
+    An interrupted write or system failure can corrupt the parquet file.
 
-    - Maintain a backup before using `inplace=True`.
-    - Ensure exclusive access to the file during the update.
-    - Use the default `inplace=False` for safer, atomic file replacement.
+    - Keep a backup before using `inplace=True`.
+    - Ensure exclusive access to the file while writing.
+    - Prefer `inplace=False` when disk space permits.
+
+The editor supports local, unencrypted parquet files. Atomic replacement may
+change filesystem attributes, such as ownership or access permissions.
+
+## Preserve metadata when rewriting data
+
+Reading and rewriting a parquet file with polars does not automatically carry
+forward its column documentation. Read it separately and pass it to
+`write_parquet()`.
+
+```python
+# read the data and its documentation
+md = ps.Metadata('cohort.parquet')
+df = pl.read_parquet('cohort.parquet')
+
+# filter observations and keep the same metadata
+df = df.filter(pl.col('age') >= 50)
+df.write_parquet('older_patients.parquet', metadata=md.to_dict())
+```
+
+If you rename or drop columns, update their metadata as well.
+
+```python
+# rename a column and its metadata
+md = ps.Metadata('cohort.parquet')
+columns = md.to_columns()
+df = pl.read_parquet('cohort.parquet').rename({'age': 'baseline_age'})
+columns['baseline_age'] = columns.pop('age')
+
+# write the renamed dataset
+df.write_parquet(
+    'renamed.parquet',
+    metadata=ps.Metadata().update(columns).to_dict(),
+)
+```
+
+To carry forward other file-level metadata, read it separately with
+`pl.read_parquet_metadata()`. Do not reuse the original `ARROW:schema` key
+when writing a changed schema.

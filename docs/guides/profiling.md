@@ -19,6 +19,19 @@ ps.profile('cohort.parquet', mode='full').write_html('full.html')
 
 **Performance:** `full` can be substantially more expensive, particularly for wide or high-cardinality datasets. A lazy parquet scan does not guarantee bounded memory for every calculation.
 
+## Column Metadata
+
+Profiles include a data dictionary when column metadata is available.
+
+```python
+# select dictionary fields
+p = ps.profile('cohort.parquet', metadata=['label', 'description', 'unit'])
+p.write_html('cohort.html')
+```
+
+See [Working with column metadata](../column-metadata.md) for creating and editing
+metadata, selecting fields and generating dictionaries.
+
 ## Limit the columns
 
 ```python

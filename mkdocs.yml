@@ -7,7 +7,8 @@ nav:
 - Getting Started: getting-started.md
 - Guides:
   - Automatic Profiling: guides/profiling.md
-  - Column Metadata and Data Dictionaries: column-metadata.md
+  - Working with Column Metadata: column-metadata.md
+  - Column Metadata Conventions: column-metadata-convention.md
   - Explore Variables: guides/explorer.md
   - Build a Report: guides/reports.md
   - CLI and Integrations: guides/cli.md
@@ -35,6 +36,7 @@ nav:
   - CLI: reference/cli.md
 - Documentation Deployment: documentation.md
 markdown_extensions:
+- admonition
 - fenced_code
 - tables
 - toc:
