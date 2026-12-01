@@ -11,6 +11,7 @@ The versions below outline the intended release series. Release dates and versio
 
 - Support for accepting column metadata, especially labels, etc. in parquet files.
 - Column metadata can be used to generate data dictionaries (added to reports, inspections, etc.)
+- Added parquet metadata insertion (and helpers to add metadata to polars output)
 
 ## [1.2.2] - 2026-11-24
 
