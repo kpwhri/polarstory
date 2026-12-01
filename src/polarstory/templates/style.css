@@ -142,7 +142,7 @@ th {
     padding: 8px 10px;
     border-bottom: 1px solid #e2e7eb;
     vertical-align: top;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
 }
 
 tbody tr:nth-child(even) {

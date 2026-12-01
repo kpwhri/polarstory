@@ -7,6 +7,10 @@ The versions below outline the intended release series. Release dates and versio
 
 ## [Unreleased]
 
+### Fixed
+
+- Fix display issue on `Data Dictionary` where anywhere wrapping caused small columns
+
 ## [1.2.3] - 2026-11-30
 
 ### Added
