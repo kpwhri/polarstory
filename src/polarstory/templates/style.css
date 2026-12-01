@@ -15,7 +15,7 @@ body {
 }
 
 .report {
-    max-width: 1040px;
+    max-width: min(95%, 1600px);
     margin: 28px auto;
     padding: 44px 54px;
     background: #fff;

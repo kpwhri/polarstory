@@ -10,6 +10,7 @@ The versions below outline the intended release series. Release dates and versio
 ### Fixed
 
 - Fix display issue on `Data Dictionary` where anywhere wrapping caused small columns
+- Allow report to expand up to 95% of screen width
 
 ## [1.2.3] - 2026-11-30
 
