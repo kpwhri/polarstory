@@ -23,10 +23,10 @@ md = (
 )
 
 # write data and metadata together
-df.write_parquet('cohort.parquet', metadata=md.to_dict())
+df.write_parquet('cohort.parquet', metadata=md.to_polars())
 ```
 
-`to_dict()` produces the encoded metadata for polars. `to_columns()` returns
+`to_polars()` produces the encoded metadata for polars. `to_columns()` returns
 the nested column dictionary.
 
 ## Read metadata and create a data dictionary
@@ -226,7 +226,7 @@ df = pl.read_parquet('cohort.parquet')
 
 # filter observations and keep the same metadata
 df = df.filter(pl.col('age') >= 50)
-df.write_parquet('older_patients.parquet', metadata=md.to_dict())
+df.write_parquet('older_patients.parquet', metadata=md.to_polars())
 ```
 
 If you rename or drop columns, update their metadata as well.
@@ -241,7 +241,7 @@ columns['baseline_age'] = columns.pop('age')
 # write the renamed dataset
 df.write_parquet(
     'renamed.parquet',
-    metadata=ps.Metadata().update(columns).to_dict(),
+    metadata=ps.Metadata().update(columns).to_polars(),
 )
 ```
 

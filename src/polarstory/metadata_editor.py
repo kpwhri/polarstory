@@ -30,7 +30,7 @@ class Metadata:
 
     All attributes are descriptive, arbitrary JSON-compatible values. Changes
     are staged until write(); existing attributes are merged by column/field.
-    With no path, build metadata for a new file via to_dict().
+    With no path, build metadata for a new file via to_polars().
     Writing defaults to a temporary sibling and atomic replacement.
     """
 
@@ -55,7 +55,7 @@ class Metadata:
             raise ValueError('Existing metadata must map column names to objects')
         self._original = copy.deepcopy(self._columns)
 
-    def to_dict(self) -> dict[str, str]:
+    def to_polars(self) -> dict[str, str]:
         """Return Parquet-ready file metadata for Polars write_parquet(metadata=...)."""
         return {self.key: _json(self._columns)}
 
@@ -101,7 +101,7 @@ class Metadata:
         A pathless builder must be used with DataFrame.write_parquet instead.
         """
         if self.path is None:
-            raise ValueError('No source Parquet file; pass to_dict() to write_parquet(metadata=...)')
+            raise ValueError('No source Parquet file; pass to_polars() to write_parquet(metadata=...)')
         dest = self.path if path is None else Path(path).absolute()
         same = dest == self.path
         if inplace and not same:

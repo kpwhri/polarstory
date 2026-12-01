@@ -90,17 +90,17 @@ def test_failed_publication_preserves_original(tmp_path, monkeypatch):
 
 def test_builder(tmp_path):
     editor = ps.Metadata().add('age', label='Age', kind='zebra').add('flag', value_labels={0: 'No', 1: 'Yes'})
-    assert set(editor.to_dict()) == {'columns'}
-    assert json.loads(editor.to_dict()['columns']) == editor.to_columns()
+    assert set(editor.to_polars()) == {'columns'}
+    assert json.loads(editor.to_polars()['columns']) == editor.to_columns()
     copy = editor.to_columns()
     copy['age']['label'] = 'changed'
     assert editor.to_columns()['age']['label'] == 'Age'
     path = tmp_path / 'builder.parquet'
     df = pl.DataFrame({'age': [1], 'flag': [0]})
-    df.write_parquet(path, metadata=editor.to_dict())
+    df.write_parquet(path, metadata=editor.to_polars())
     assert pl.read_parquet(path).equals(df)
     assert ps.read_column_metadata(path) == editor.to_columns()
-    assert ps.Metadata(key='custom').to_dict() == {'custom': '{}'}
+    assert ps.Metadata(key='custom').to_polars() == {'custom': '{}'}
     with pytest.raises(ValueError, match='No source'):
         editor.write(path)
 
