@@ -14,6 +14,9 @@ _PROFILE_FIELDS = {
     'max_frequency_unique': (int, None),
     'columns': (str, None),
     'charts': (bool, None),
+    'metadata_key': (str, None),
+    'metadata_fields': (list, None),
+    'read_metadata': (bool, None),
 }
 _REPORT_FIELDS = {
     'open': (bool, None),

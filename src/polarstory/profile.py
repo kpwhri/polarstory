@@ -13,6 +13,10 @@ from matplotlib.figure import Figure
 
 from polarstory import alerts as quality_alerts, plots, stats
 from polarstory.columns import ColumnSelection, dtype_kind, select_columns
+from polarstory.metadata import (
+    DEFAULT_METADATA_KEY, MetadataInput, dictionary_df, has_column_metadata,
+    merge_dictionary_metadata, metadata_fields, read_column_metadata, semantic_variables,
+)
 from polarstory.metrics import collect_metrics
 from polarstory.report import Report, ReportItem
 from polarstory.source import DataInput, DataSource, as_source
@@ -124,12 +128,25 @@ class Profile:
             title: str | None = None,
             options: ProfileOptions | None = None,
             variables: Variables | None = None,
+            metadata: MetadataInput = DEFAULT_METADATA_KEY,
+            _metadata_fields: list[str] | None = None,
     ) -> None:
         if mode not in ('quick', 'standard', 'full'):
             raise ValueError("mode must be 'quick', 'standard', or 'full'")
         self.source = as_source(data)
         self.options = options or ProfileOptions()
-        self.metadata = variables.resolve(self.source) if variables is not None else {}
+        self._metadata_input = metadata
+        self._metadata_fields = (metadata_fields(metadata) if _metadata_fields is None
+                                 else list(_metadata_fields))
+        self.column_metadata = read_column_metadata(self.source, metadata=metadata)
+        self._variable_overrides = (variables.resolve_overrides(self.source)
+                                    if variables is not None else {})
+        self.metadata = semantic_variables(self.column_metadata, self.source.schema)
+        for name, attrs in self._variable_overrides.items():
+            self.metadata[name] = replace(self.metadata.get(name, Variable()), **attrs)
+        self._dictionary_metadata = merge_dictionary_metadata(
+            self.column_metadata, self._variable_overrides,
+        )
         self.variables = variables
         self.columns = tuple(
             name for name in select_columns(self.source, columns, exclude, max_columns)
@@ -224,6 +241,19 @@ class Profile:
                 'null_percent': round(100 * nulls / (n * count), 2) if n * count else 0.0,
             }])
         return self._overview
+
+    @property
+    def has_data_dictionary(self) -> bool:
+        """Whether stored metadata documents at least one selected column."""
+        return has_column_metadata(self.column_metadata, self.columns, self._metadata_fields)
+
+    @property
+    def data_dictionary(self) -> pl.DataFrame:
+        """Schema and populated documentation fields; no observation scan."""
+        return dictionary_df(
+            self.source.schema, self.columns, self._dictionary_metadata,
+            include_sensitive=self.options.include_sensitive, fields=self._metadata_fields,
+        )
 
     @property
     def inventory(self) -> pl.DataFrame:
@@ -429,13 +459,13 @@ class Profile:
         For a variable, choose `summary` (or `frequency` for categorical and
         bounded-cardinality numeric variables)
         and `distribution` (aliases: histogram, timeline, text_length).
-        Dataset components are `overview`, `inventory`, `missingness` and
+        Dataset components include `overview`, `data_dictionary`, `inventory`, `missingness` and
         `alerts` (prefix with `@` to avoid column-name collisions);
         `item('missingness', 'chart')` returns the missingness bar chart.
         Returned components contain only aggregated results and can be added
         directly to a Report. Sensitive columns obey ProfileOptions.
         """
-        globals_ = ('overview', 'inventory', 'missingness', 'alerts',
+        globals_ = ('overview', 'data_dictionary', 'inventory', 'missingness', 'alerts',
                     'missingness_patterns', 'missingness_associations', 'duplicates', 'uniqueness')
         global_name = (name[1:] if name.startswith('@') and name[1:] in globals_ else
                        name if name in globals_ and name not in self.columns else None)
@@ -456,6 +486,8 @@ class Profile:
             labels = {col: meta.label or col for col, meta in self.metadata.items()}
             if global_name == 'overview':
                 result = ReportItem('table', 'Dataset Overview', self.overview)
+            elif global_name == 'data_dictionary':
+                result = ReportItem('table', 'Data Dictionary', self.data_dictionary)
             elif global_name == 'inventory':
                 result = ReportItem('table', 'Variable Inventory', self.inventory)
             elif global_name == 'missingness':
@@ -584,6 +616,7 @@ class Profile:
                     self.source, name, top_n=self.options.max_categories,
                     include_null=self.options.include_null,
                 )
+                counts = self._decorate_frequency(counts, meta)
                 item = ReportItem('table', f'{label} — Frequency', counts,
                                   caption=f'polars dtype: {var.dtype}')
                 self._report_items[cache_key] = self._with_recipe(item, name, 'frequency')
@@ -752,7 +785,10 @@ class Profile:
 
     def items(self) -> list[ReportItem]:
         """All profile components, in deterministic display order."""
-        result = [self.item('@overview'), self.item('@inventory'), self.item('@missingness')]
+        result = [self.item('@overview')]
+        if self.has_data_dictionary:
+            result.append(self.item('@data_dictionary'))
+        result.extend((self.item('@inventory'), self.item('@missingness')))
         if self.mode != 'quick' and self.options.charts and self.columns:
             result.append(self.item('@missingness', 'chart'))
         if self.options.alerts and self.columns and self.alerts:
@@ -778,6 +814,8 @@ class Profile:
         """Group automatic profiling outputs into navigable sections."""
         report = Report(self.title)
         report.add(self.item('@overview'))
+        if self.has_data_dictionary:
+            report.add(self.item('@data_dictionary'))
         report.add(self.item('@inventory'))
         report.add(self.item('@missingness'))
         if self.mode != 'quick' and self.options.charts and self.columns:
@@ -834,6 +872,9 @@ class Profile:
             'mode': self.mode,
             'options': asdict(self.options),
             'variables': {name: asdict(meta) for name, meta in self.metadata.items()},
+            'column_metadata': self.column_metadata,
+            'metadata_fields': self._metadata_fields,
+            'variable_overrides': self._variable_overrides,
         }
 
     def write_spec(self, path: str | Path) -> Path:
@@ -863,7 +904,8 @@ class Profile:
     def refresh(self) -> Profile:
         """Build a new profile snapshot with empty calculation caches."""
         return Profile(self.source, columns=self.columns, mode=self.mode, title=self.title,
-                       options=self.options, variables=self.variables)
+                       options=self.options, variables=self.variables, metadata=self._metadata_input,
+                       _metadata_fields=self._metadata_fields)
 
 
 def profile(
@@ -876,10 +918,11 @@ def profile(
         title: str | None = None,
         options: ProfileOptions | None = None,
         variables: Variables | None = None,
+        metadata: MetadataInput = DEFAULT_METADATA_KEY,
 ) -> Profile:
     """Create an automatically profiled polars DataFrame/LazyFrame/parquet file."""
     return Profile(data, columns=columns, exclude=exclude, max_columns=max_columns,
-                   mode=mode, title=title, options=options, variables=variables)
+                   mode=mode, title=title, options=options, variables=variables, metadata=metadata)
 
 
 def _profile_from_definition(data: dict, *, base_dir: Path) -> Profile:
@@ -897,20 +940,22 @@ def _profile_from_definition(data: dict, *, base_dir: Path) -> Profile:
         'parquet', paths=paths,
     )
     config = Variables()
-    raw_vars = data.get('variables', {})
+    raw_vars = data.get('variable_overrides', data.get('variables', {}))
     if not isinstance(raw_vars, dict):
         raise ValueError('Invalid variable configuration in profile spec')
     for name, metadata in raw_vars.items():
         if not isinstance(metadata, dict):
             raise ValueError(f'Invalid variable configuration: {name}')
         config.set(name, **metadata)
-    return profile(
+    return Profile(
         source,
         columns=data.get('columns'),
         mode=data.get('mode', 'standard'),
         title=data.get('title'),
         options=ProfileOptions(**data.get('options', {})),
         variables=config,
+        metadata=data.get('column_metadata'),
+        _metadata_fields=data.get('metadata_fields'),
     )
 
 

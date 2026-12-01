@@ -7,6 +7,11 @@ The versions below outline the intended release series. Release dates and versio
 
 ## [Unreleased]
 
+### Added
+
+- Support for accepting column metadata, especially labels, etc. in parquet files.
+- Column metadata can be used to generate data dictionaries (added to reports, inspections, etc.)
+
 ## [1.2.2] - 2026-11-24
 
 ### Added

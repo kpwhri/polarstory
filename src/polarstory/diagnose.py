@@ -53,6 +53,8 @@ def diagnostic_report(profile: Profile, kind: str) -> Report:
         raise ValueError(f'Unknown Diagnostic: {kind}')
     report = Report(f'{kind.replace("_", " ").title()} · {profile.title}')
     report.add(profile.item('@overview'))
+    if profile.has_data_dictionary:
+        report.add(profile.item('@data_dictionary'))
     if kind == 'missingness':
         report.add(profile.item('@missingness'))
         if profile.options.charts and profile.columns:

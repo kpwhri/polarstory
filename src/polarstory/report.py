@@ -323,6 +323,23 @@ class Report:
             )
         return self.add(ReportItem('table', title, data, caption, notes, id))
 
+    def add_data_dictionary(self, data, *, metadata='columns', columns=None,
+                            include_sensitive: bool = False) -> ReportItem:
+        """Insert schema-only documentation from a source or existing Profile.
+
+        For a Profile, use its selection and metadata/sensitivity settings.
+        File-backed dictionaries can be regenerated from report specifications.
+        """
+        from polarstory.profile import Profile, ProfileOptions, profile
+        if isinstance(data, Profile):
+            if metadata != 'columns' or columns is not None or include_sensitive:
+                raise ValueError('Configure dictionary options on the supplied Profile')
+            prepared = data
+        else:
+            prepared = profile(data, columns=columns, metadata=metadata, mode='quick',
+                               options=ProfileOptions(charts=False, include_sensitive=include_sensitive))
+        return self.add(prepared.item('@data_dictionary'))
+
     def add_chart(
             self, figure: object,
             *, title: str, caption: str | None = None, notes: str | None = None,

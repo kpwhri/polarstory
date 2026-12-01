@@ -39,6 +39,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument('--max-groups', type=int)
     p.add_argument('--max-chart-groups', type=int)
 
+    _metadata_arguments(p)
     r = commands.add_parser('reproduce', help='Regenerate HTML from a JSON recipe')
     r.add_argument('spec', type=Path)
     r.add_argument('-o', '--output', type=Path)
@@ -58,6 +59,7 @@ def _parser() -> argparse.ArgumentParser:
     i.add_argument('--open', action='store_true', default=None)
     i.add_argument('--no-open', dest='open', action='store_false')
 
+    _metadata_arguments(i)
     c = commands.add_parser('compare', help='Compare two dataset profiles descriptively')
     c.add_argument('baseline', help='Earlier extract or reference dataset')
     c.add_argument('current', help='Newer extract or comparison dataset')
@@ -89,6 +91,7 @@ def _parser() -> argparse.ArgumentParser:
     d.add_argument('--open', action='store_true', default=None)
     d.add_argument('--no-open', dest='open', action='store_false')
 
+    _metadata_arguments(d)
     integration = commands.add_parser('integration', help='Manage optional OS integrations')
     targets = integration.add_subparsers(dest='target', required=True)
     windows = targets.add_parser('windows', help='Windows Explorer right-click integration')
@@ -101,6 +104,27 @@ def _parser() -> argparse.ArgumentParser:
     actions.add_parser('status')
     actions.add_parser('uninstall')
     return parser
+
+
+def _metadata_arguments(parser: argparse.ArgumentParser) -> None:
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument('--metadata-key', help='JSON footer key (default: columns)')
+    group.add_argument('--metadata-fields', nargs='+', help='Ordered dictionary fields from the columns footer')
+    group.add_argument('--no-metadata', action='store_true', help='Disable column metadata discovery')
+
+
+def _metadata_setting(args: argparse.Namespace, defaults: dict):
+    if getattr(args, 'no_metadata', False):
+        return None
+    if getattr(args, 'metadata_key', None) is not None:
+        return args.metadata_key
+    if getattr(args, 'metadata_fields', None) is not None:
+        return args.metadata_fields
+    if not defaults.get('read_metadata', True):
+        return None
+    if 'metadata_fields' in defaults:
+        return defaults['metadata_fields']
+    return defaults.get('metadata_key', 'columns')
 
 
 def _matching_columns(source: str, patterns: str | None) -> list[str] | None:
@@ -203,7 +227,8 @@ def _run(args: argparse.Namespace) -> int:
         return 0
 
     if args.command == 'inspect':
-        result = inspect(args.source, count_rows=args.count_rows)
+        result = inspect(args.source, count_rows=args.count_rows,
+                         metadata=_metadata_setting(args, defaults))
         if args.output is None and not args.html:
             print(f'Source: {result.source}')
             print(
@@ -254,6 +279,7 @@ def _run(args: argparse.Namespace) -> int:
         destination = _destination(args.output, default, force=args.force)
         _progress(args.progress, f'preparing {kind} diagnostics')
         prepared = profile(args.source, mode='standard', max_columns=limit,
+                           metadata=_metadata_setting(args, defaults),
                            options=ProfileOptions(
                                charts=defaults.get('charts', True),
                                max_categories=defaults.get('max_categories', 15),
@@ -302,6 +328,7 @@ def _run(args: argparse.Namespace) -> int:
     _progress(args.progress, f'profiling ({mode})')
     result = profile(
         args.source, mode=mode, columns=columns, max_columns=max_columns,
+        metadata=_metadata_setting(args, defaults),
         options=ProfileOptions(charts=charts, max_categories=max_categories,
                                max_unique_for_frequency=max_frequency_unique,
                                max_groups=max_groups, max_chart_groups=max_chart_groups),
