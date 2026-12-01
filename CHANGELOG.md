@@ -7,6 +7,8 @@ The versions below outline the intended release series. Release dates and versio
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-11-30
+
 ### Added
 
 - Support for accepting column metadata, especially labels, etc. in parquet files.
@@ -55,7 +57,8 @@ The versions below outline the intended release series. Release dates and versio
 - Standalone html reports with tables and charts
 - Dataset comparison, data-quality diagnostics, and cli
 
-[Unreleased]: https://github.com/kpwhri/polarstory/compare/v1.2.2...HEAD
+[Unreleased]: https://github.com/kpwhri/polarstory/compare/v1.2.3...HEAD
+[1.2.3]: https://github.com/kpwhri/polarstory/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/kpwhri/polarstory/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/kpwhri/polarstory/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/kpwhri/polarstory/compare/v1.1.0...v1.2.0
