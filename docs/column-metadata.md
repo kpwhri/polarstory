@@ -63,7 +63,7 @@ ps.data_dictionary('cohort.parquet', columns=['age'])
 ps.data_dictionary('cohort.parquet', metadata=['label', 'unit'])
 
 # use metadata with an in-memory dataframe
-ps.data_dictionary(df, metadata=md.to_columns())
+ps.data_dictionary(df, metadata=md)
 ```
 
 ## Profiles and reports
@@ -133,7 +133,7 @@ p = ps.profile('cohort.parquet', variables=variables)
   `data_dictionary()` or `ProfileOptions` to include them.
 - `metadata=None` also ignores embedded sensitivity settings.
 
-## CLI and right-click reports
+## CLI and Context Menu Reports
 
 Use the metadata options with `profile`, `inspect` or `diagnose`:
 
@@ -236,7 +236,7 @@ If you rename or drop columns, update their metadata as well.
 md = ps.Metadata('cohort.parquet')
 columns = md.to_columns()
 df = pl.read_parquet('cohort.parquet').rename({'age': 'baseline_age'})
-columns['baseline_age'] = columns.pop('age')
+columns['baseline_age'] = columns.pop('age')  # remove 'age', and set 'baseline_age' to its value
 
 # write the renamed dataset
 df.write_parquet(

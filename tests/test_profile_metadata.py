@@ -89,3 +89,40 @@ def test_variables_ignore(df):
     config = ps.Variables().set('age', kind='ignore')
     profile = ps.profile(df, variables=config)
     assert 'age' not in profile.columns
+
+
+def test_metadata_parquet_profile_roundtrip(tmp_path):
+    df = pl.DataFrame({
+        'id': [1, 2, 3],
+        'smoker': [0, 1, 0],
+    })
+
+    md = (
+        ps.Metadata()
+        .add('id', label='A new ID')
+        .add(
+            'smoker',
+            label='Smoking status',
+            value_labels={0: 'No', 1: 'Yes'},
+        )
+    )
+
+    path = tmp_path / 'example.parquet'
+    df.write_parquet(path, metadata=md.to_polars())
+
+    p = ps.profile(path)
+
+    assert p.column_metadata == md.to_columns()
+    assert p.has_data_dictionary
+    assert p.metadata['id'].label == 'A new ID'
+    assert 'Data Dictionary' in p.to_html()
+
+    dictionary = ps.data_dictionary(df, metadata=md)
+    label = (
+        dictionary
+        .filter(pl.col('column') == 'id')
+        .get_column('label')
+        .item()
+    )
+
+    assert label == 'A new ID'

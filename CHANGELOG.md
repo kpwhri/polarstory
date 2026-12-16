@@ -7,6 +7,12 @@ The versions below outline the intended release series. Release dates and versio
 
 ## [Unreleased]
 
+## [1.2.5] - 2026-12-15
+
+### Added
+
+- Better `metadata` testing, and ability to just pass in metadata object
+
 ## [1.2.4] - 2026-12-01
 
 ### Fixed

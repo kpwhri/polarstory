@@ -9,11 +9,12 @@ from typing import TypeAlias
 import polars as pl
 
 from polarstory.columns import ColumnSelection, select_columns
+from polarstory.metadata_editor import Metadata
 from polarstory.source import DataInput, DataSource, as_source
 from polarstory.variables import Variable
 
 DEFAULT_METADATA_KEY = 'columns'
-MetadataInput: TypeAlias = str | Sequence[str] | Mapping[str, Mapping[str, object]] | None
+MetadataInput: TypeAlias = str | Sequence[str] | Mapping[str, Mapping[str, object]] | Metadata | None
 ColumnMetadata: TypeAlias = dict[str, dict[str, object]]
 _FIELDS = ('label', 'description', 'kind', 'sensitive', 'value_labels', 'unit', 'source', 'group')
 
@@ -70,7 +71,9 @@ def read_column_metadata(data: DataInput | DataSource, *,
     source = as_source(data)
     if metadata_fields(metadata) is not None:
         metadata = DEFAULT_METADATA_KEY
-    if isinstance(metadata, Mapping):
+    if isinstance(metadata, Metadata):
+        merged = _normalize(metadata.to_columns(), origin='column metadata')
+    elif isinstance(metadata, Mapping):
         merged = _normalize(metadata, origin='column metadata')
     elif isinstance(metadata, str) and metadata:
         merged = {}

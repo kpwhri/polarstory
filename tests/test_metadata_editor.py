@@ -90,8 +90,10 @@ def test_failed_publication_preserves_original(tmp_path, monkeypatch):
 
 def test_builder(tmp_path):
     editor = ps.Metadata().add('age', label='Age', kind='zebra').add('flag', value_labels={0: 'No', 1: 'Yes'})
+    expected = {'age': {'label': 'Age', 'kind': 'zebra'},
+                'flag': {'value_labels': {'0': 'No', '1': 'Yes'}}}
     assert set(editor.to_polars()) == {'columns'}
-    assert json.loads(editor.to_polars()['columns']) == editor.to_columns()
+    assert json.loads(editor.to_polars()['columns']) == expected
     copy = editor.to_columns()
     copy['age']['label'] = 'changed'
     assert editor.to_columns()['age']['label'] == 'Age'
@@ -99,10 +101,34 @@ def test_builder(tmp_path):
     df = pl.DataFrame({'age': [1], 'flag': [0]})
     df.write_parquet(path, metadata=editor.to_polars())
     assert pl.read_parquet(path).equals(df)
-    assert ps.read_column_metadata(path) == editor.to_columns()
+    assert ps.read_column_metadata(path) == expected
     assert ps.Metadata(key='custom').to_polars() == {'custom': '{}'}
+
+    custom_path = tmp_path / 'custom.parquet'
+    custom_editor = ps.Metadata(key='custom').add('age', label='Age')
+    df.write_parquet(custom_path, metadata=custom_editor.to_polars())
+    assert pl.read_parquet_metadata(custom_path)['custom'] == '{"age":{"label":"Age"}}'
     with pytest.raises(ValueError, match='No source'):
         editor.write(path)
+
+
+def test_to_polars_with_existing_metadata(tmp_path):
+    source = tmp_path / 'source.parquet'
+    output = tmp_path / 'output.parquet'
+    df = pl.DataFrame({'age': [1, 2], 'height': [160, 175]})
+    original_columns = {'age': {'unit': 'years'}, 'height': {'unit': 'cm'}}
+    df.write_parquet(source, metadata={'unrelated': 'keep', 'columns': json.dumps(original_columns)})
+    original = source.read_bytes()
+
+    editor = ps.Metadata(source).add('age', label='Age').add('height', label='Height')
+    expected = {'age': {'unit': 'years', 'label': 'Age'},
+                'height': {'unit': 'cm', 'label': 'Height'}}
+    df.write_parquet(output, metadata=editor.to_polars())
+
+    assert pl.read_parquet(output).equals(df)
+    assert ps.read_column_metadata(output) == expected
+    assert source.read_bytes() == original
+    assert ps.read_column_metadata(source) == original_columns
 
 
 def test_inplace_growth_and_shrink(tmp_path):

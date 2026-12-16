@@ -55,3 +55,27 @@ def test_empty_dataset():
 def test_profile_rejects_invalid_batch_size(df):
     with pytest.raises(ValueError, match='batch_size'):
         ps.ProfileOptions(batch_size=0)
+
+
+def test_profile_accepts_metadata_object():
+    df = pl.DataFrame({'id': [1, 2, 3]})
+    md = ps.Metadata().add('id', label='A new ID')
+
+    direct = ps.profile(df, metadata=md)
+    mapping = ps.profile(df, metadata=md.to_columns())
+
+    assert direct.column_metadata == mapping.column_metadata
+    assert direct.metadata['id'].label == 'A new ID'
+    assert direct.has_data_dictionary
+    assert 'Data Dictionary' in direct.to_html()
+
+
+def test_profile_ignores_unknown_metadata_columns():
+    df = pl.DataFrame({'id': [1, 2, 3]})
+    md = ps.Metadata().add('missing_id', label='Unknown')
+
+    p = ps.profile(df, metadata=md)
+
+    assert p.column_metadata == {}
+    assert p.metadata == {}
+    assert not p.has_data_dictionary
