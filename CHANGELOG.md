@@ -70,7 +70,8 @@ The versions below outline the intended release series. Release dates and versio
 - Standalone html reports with tables and charts
 - Dataset comparison, data-quality diagnostics, and cli
 
-[Unreleased]: https://github.com/kpwhri/polarstory/compare/v1.2.4...HEAD
+[Unreleased]: https://github.com/kpwhri/polarstory/compare/v1.2.5...HEAD
+[1.2.5]: https://github.com/kpwhri/polarstory/compare/v1.2.4...v1.2.5
 [1.2.4]: https://github.com/kpwhri/polarstory/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/kpwhri/polarstory/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/kpwhri/polarstory/compare/v1.2.1...v1.2.2
